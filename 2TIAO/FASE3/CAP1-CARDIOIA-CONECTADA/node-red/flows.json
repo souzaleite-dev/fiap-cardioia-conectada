@@ -1,0 +1,488 @@
+[
+    {
+        "id": "cardioia_flow",
+        "type": "tab",
+        "label": "CardioIA Conectada",
+        "disabled": false,
+        "info": "Recebe a telemetria da pulseira (ESP32 no Wokwi) pelo broker público da HiveMQ, avalia os limites clínicos e monta o dashboard em /ui."
+    },
+    {
+        "id": "nota_fluxo",
+        "type": "comment",
+        "z": "cardioia_flow",
+        "name": "Pulseira (ESP32/Wokwi) → HiveMQ → limites → dashboard em /ui",
+        "info": "Limites: febre acima de 38,0 °C, taquicardia acima de 120 bpm e bradicardia abaixo de 50 bpm. Leituras com atrasado=true vieram do buffer offline: entram nos gráficos no horário em que foram medidas, mas não acendem o alerta ao vivo.",
+        "x": 290,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "mqtt_telemetria",
+        "type": "mqtt in",
+        "z": "cardioia_flow",
+        "name": "telemetria da pulseira",
+        "topic": "fiap/cardioia/g20/+/telemetria",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "broker_hivemq",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 160,
+        "y": 160,
+        "wires": [
+            [
+                "fn_limites",
+                "debug_telemetria"
+            ]
+        ]
+    },
+    {
+        "id": "debug_telemetria",
+        "type": "debug",
+        "z": "cardioia_flow",
+        "name": "telemetria recebida",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": true,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "payload.bpm",
+        "statusType": "msg",
+        "x": 440,
+        "y": 100,
+        "wires": []
+    },
+    {
+        "id": "fn_limites",
+        "type": "function",
+        "z": "cardioia_flow",
+        "name": "Avaliar limites e separar sinais",
+        "func": "const LIMITE_FEBRE_C = 38.0;\nconst LIMITE_TAQUICARDIA_BPM = 120;\nconst LIMITE_BRADICARDIA_BPM = 50;\nconst horaDe = t => new Date(t).toLocaleTimeString(\"pt-BR\", { timeZone: \"America/Sao_Paulo\" });\n\nconst d = msg.payload;\nif (!d || typeof d !== \"object\" || typeof d.bpm !== \"number\") return null;\n\nconst quando = d.ts > 0 ? d.ts * 1000 : Date.now();\nconst motivos = [];\nif (!d.erro_dht && d.temperatura > LIMITE_FEBRE_C) motivos.push(`febre: ${d.temperatura.toFixed(1)} °C`);\nif (d.bpm > LIMITE_TAQUICARDIA_BPM) motivos.push(`taquicardia: ${d.bpm} bpm`);\nif (d.bpm < LIMITE_BRADICARDIA_BPM) motivos.push(`bradicardia: ${d.bpm} bpm`);\n\nconst serieBpm = { topic: \"BPM\", payload: d.bpm, timestamp: quando };\nconst serieTemp = d.erro_dht ? null : { topic: \"Temperatura\", payload: d.temperatura, timestamp: quando };\n\nif (d.atrasado) {\n    const total = (context.get(\"sincronizadas\") || 0) + 1;\n    context.set(\"sincronizadas\", total);\n    let alertas = context.get(\"alertasOffline\") || 0;\n    if (motivos.length > 0) {\n        alertas += 1;\n        context.set(\"alertasOffline\", alertas);\n        context.set(\"ultimoAlertaOffline\", `${motivos.join(\", \")} às ${horaDe(quando)}`);\n    }\n    const sync = { payload: { total, alertas, ultimo: context.get(\"ultimoAlertaOffline\") || \"\" } };\n    return [serieBpm, serieTemp, null, null, null, sync];\n}\n\nconst alerta = {\n    payload: {\n        alerta: motivos.length > 0,\n        motivos,\n        hora: horaDe(quando),\n        fonte: d.fonte_bpm === \"botao\" ? \"pelo botão\" : \"automático\"\n    }\n};\nreturn [serieBpm, serieTemp, d.erro_dht ? null : { payload: d.temperatura }, { payload: d.bpm }, alerta, null];\n",
+        "outputs": 6,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "outputLabels": [
+            "gráfico BPM",
+            "gráfico temperatura",
+            "gauge temperatura",
+            "gauge BPM",
+            "alerta ao vivo",
+            "buffer sincronizado"
+        ],
+        "x": 440,
+        "y": 200,
+        "wires": [
+            [
+                "chart_bpm"
+            ],
+            [
+                "chart_temp"
+            ],
+            [
+                "gauge_temp"
+            ],
+            [
+                "gauge_bpm"
+            ],
+            [
+                "tpl_alerta"
+            ],
+            [
+                "tpl_sync"
+            ]
+        ]
+    },
+    {
+        "id": "chart_bpm",
+        "type": "ui_chart",
+        "z": "cardioia_flow",
+        "name": "Frequência cardíaca (BPM)",
+        "group": "grp_sinais",
+        "order": 1,
+        "width": "12",
+        "height": "4",
+        "label": "Frequência cardíaca (BPM)",
+        "chartType": "line",
+        "legend": "false",
+        "xformat": "HH:mm:ss",
+        "interpolate": "linear",
+        "nodata": "aguardando dados",
+        "dot": false,
+        "ymin": "40",
+        "ymax": "200",
+        "removeOlder": "15",
+        "removeOlderPoints": "",
+        "removeOlderUnit": "60",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#dc2626",
+            "#aec7e8",
+            "#ff7f0e",
+            "#2ca02c",
+            "#98df8a",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "outputs": 1,
+        "useDifferentColor": false,
+        "className": "",
+        "x": 800,
+        "y": 80,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "chart_temp",
+        "type": "ui_chart",
+        "z": "cardioia_flow",
+        "name": "Temperatura (°C)",
+        "group": "grp_sinais",
+        "order": 1,
+        "width": "12",
+        "height": "4",
+        "label": "Temperatura (°C)",
+        "chartType": "line",
+        "legend": "false",
+        "xformat": "HH:mm:ss",
+        "interpolate": "linear",
+        "nodata": "aguardando dados",
+        "dot": false,
+        "ymin": "34",
+        "ymax": "42",
+        "removeOlder": "15",
+        "removeOlderPoints": "",
+        "removeOlderUnit": "60",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#2563eb",
+            "#aec7e8",
+            "#ff7f0e",
+            "#2ca02c",
+            "#98df8a",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "outputs": 1,
+        "useDifferentColor": false,
+        "className": "",
+        "x": 790,
+        "y": 140,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "gauge_temp",
+        "type": "ui_gauge",
+        "z": "cardioia_flow",
+        "name": "Temperatura",
+        "group": "grp_painel",
+        "order": 2,
+        "width": "3",
+        "height": "3",
+        "gtype": "gage",
+        "title": "Temperatura",
+        "label": "°C",
+        "format": "{{value | number:1}}",
+        "min": 30,
+        "max": 42,
+        "colors": [
+            "#16a34a",
+            "#f59e0b",
+            "#dc2626"
+        ],
+        "seg1": "37.5",
+        "seg2": "38",
+        "diff": false,
+        "className": "",
+        "x": 770,
+        "y": 200,
+        "wires": []
+    },
+    {
+        "id": "gauge_bpm",
+        "type": "ui_gauge",
+        "z": "cardioia_flow",
+        "name": "Frequência cardíaca",
+        "group": "grp_painel",
+        "order": 3,
+        "width": "3",
+        "height": "3",
+        "gtype": "gage",
+        "title": "Frequência cardíaca",
+        "label": "bpm",
+        "format": "{{value}}",
+        "min": 40,
+        "max": 200,
+        "colors": [
+            "#16a34a",
+            "#f59e0b",
+            "#dc2626"
+        ],
+        "seg1": "100",
+        "seg2": "120",
+        "diff": false,
+        "className": "",
+        "x": 780,
+        "y": 260,
+        "wires": []
+    },
+    {
+        "id": "tpl_alerta",
+        "type": "ui_template",
+        "z": "cardioia_flow",
+        "group": "grp_painel",
+        "name": "Indicador de alerta",
+        "order": 1,
+        "width": "6",
+        "height": "2",
+        "format": "<div ng-if=\"msg.payload\" class=\"cardio-alerta\" ng-class=\"msg.payload.alerta ? 'ruim' : 'ok'\">\n  <div class=\"led\"></div>\n  <div>\n    <div class=\"titulo\">{{msg.payload.alerta ? 'ALERTA' : 'Sinais dentro dos limites'}}</div>\n    <div class=\"motivo\" ng-if=\"msg.payload.alerta\">{{msg.payload.motivos.join(' · ')}}</div>\n    <div class=\"hora\">leitura das {{msg.payload.hora}} · BPM {{msg.payload.fonte}}</div>\n  </div>\n</div>\n<div ng-if=\"!msg.payload\" class=\"cardio-espera\">aguardando a primeira leitura…</div>\n<style>\n.cardio-alerta{display:flex;align-items:center;gap:14px;height:100%;box-sizing:border-box;padding:8px 14px;border-radius:10px}\n.cardio-alerta .led{width:34px;height:34px;border-radius:50%;flex:none}\n.cardio-alerta.ok{background:#ecfdf5}\n.cardio-alerta.ok .led{background:#16a34a;box-shadow:0 0 12px #16a34a}\n.cardio-alerta.ruim{background:#fef2f2}\n.cardio-alerta.ruim .led{background:#dc2626;box-shadow:0 0 18px #dc2626}\n.cardio-alerta .titulo{font-size:18px;font-weight:700}\n.cardio-alerta.ok .titulo{color:#15803d}\n.cardio-alerta.ruim .titulo{color:#b91c1c}\n.cardio-alerta .motivo{font-size:15px;color:#7f1d1d;margin-top:2px}\n.cardio-alerta .hora{font-size:12px;color:#64748b;margin-top:4px}\n.cardio-espera{color:#64748b;padding:12px}\n</style>",
+        "storeOutMessages": true,
+        "fwdInMessages": true,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 780,
+        "y": 320,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "tpl_sync",
+        "type": "ui_template",
+        "z": "cardioia_flow",
+        "group": "grp_painel",
+        "name": "Buffer sincronizado",
+        "order": 5,
+        "width": "6",
+        "height": "2",
+        "format": "<div class=\"cardio-sync\">\n  <div class=\"rotulo\">Buffer offline sincronizado</div>\n  <div ng-if=\"!msg.payload\" class=\"valor\">nenhuma leitura atrasada até agora</div>\n  <div ng-if=\"msg.payload\" class=\"valor\">{{msg.payload.total}} leituras recebidas depois de um período offline</div>\n  <div ng-if=\"msg.payload.alertas > 0\" class=\"alerta\">{{msg.payload.alertas}} com alerta · último: {{msg.payload.ultimo}}</div>\n</div>\n<style>\n.cardio-sync{padding:4px 8px}\n.cardio-sync .rotulo{font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:.06em}\n.cardio-sync .valor{font-size:15px;color:#0f172a;margin-top:4px}\n.cardio-sync .alerta{font-size:13px;color:#b91c1c;margin-top:4px}\n</style>",
+        "storeOutMessages": true,
+        "fwdInMessages": true,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 780,
+        "y": 380,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "mqtt_status",
+        "type": "mqtt in",
+        "z": "cardioia_flow",
+        "name": "status da pulseira",
+        "topic": "fiap/cardioia/g20/+/status",
+        "qos": "0",
+        "datatype": "json",
+        "broker": "broker_hivemq",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 460,
+        "wires": [
+            [
+                "tpl_status"
+            ]
+        ]
+    },
+    {
+        "id": "tpl_status",
+        "type": "ui_template",
+        "z": "cardioia_flow",
+        "group": "grp_painel",
+        "name": "Status da pulseira",
+        "order": 4,
+        "width": "6",
+        "height": "2",
+        "format": "<div ng-if=\"msg.payload\" class=\"cardio-status\">\n  <span class=\"selo\" ng-class=\"msg.payload.online ? 'on' : 'off'\">{{msg.payload.online ? 'ONLINE' : 'OFFLINE'}}</span>\n  <span class=\"info\" ng-if=\"msg.payload.online\">buffer: {{msg.payload.fila_normal}} normais · {{msg.payload.fila_alerta}} de alerta · {{msg.payload.descartadas}} descartadas</span>\n  <span class=\"info\" ng-if=\"!msg.payload.online\">sem conexão: a pulseira guarda as leituras no buffer local</span>\n</div>\n<div ng-if=\"!msg.payload\" class=\"cardio-espera\">aguardando o status da pulseira…</div>\n<style>\n.cardio-status{display:flex;align-items:center;gap:10px;height:100%;padding:0 8px}\n.cardio-status .selo{font-weight:700;font-size:13px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;color:#fff;flex:none}\n.cardio-status .selo.on{background:#16a34a}\n.cardio-status .selo.off{background:#64748b}\n.cardio-status .info{font-size:13px;color:#334155}\n.cardio-espera{color:#64748b;padding:8px}\n</style>",
+        "storeOutMessages": true,
+        "fwdInMessages": true,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 450,
+        "y": 460,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "broker_hivemq",
+        "type": "mqtt-broker",
+        "name": "HiveMQ (broker público)",
+        "broker": "broker.hivemq.com",
+        "port": "1883",
+        "clientid": "",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "60",
+        "cleansession": true,
+        "autoUnsubscribe": true,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthRetain": "false",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closeRetain": "false",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willRetain": "false",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "ui_base_cardioia",
+        "type": "ui_base",
+        "theme": {
+            "name": "theme-light",
+            "lightTheme": {
+                "default": "#0094CE",
+                "baseColor": "#b91c1c",
+                "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif",
+                "edited": true,
+                "reset": false
+            },
+            "darkTheme": {
+                "default": "#097479",
+                "baseColor": "#097479",
+                "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif",
+                "edited": false
+            },
+            "customTheme": {
+                "name": "Untitled Theme 1",
+                "default": "#4B7930",
+                "baseColor": "#4B7930",
+                "baseFont": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif"
+            },
+            "themeState": {
+                "base-color": {
+                    "default": "#0094CE",
+                    "value": "#b91c1c",
+                    "edited": true
+                },
+                "page-titlebar-backgroundColor": {
+                    "value": "#b91c1c",
+                    "edited": false
+                },
+                "page-backgroundColor": {
+                    "value": "#fafafa",
+                    "edited": false
+                },
+                "page-sidebar-backgroundColor": {
+                    "value": "#ffffff",
+                    "edited": false
+                },
+                "group-textColor": {
+                    "value": "#e53b3b",
+                    "edited": false
+                },
+                "group-borderColor": {
+                    "value": "#ffffff",
+                    "edited": false
+                },
+                "group-backgroundColor": {
+                    "value": "#ffffff",
+                    "edited": false
+                },
+                "widget-textColor": {
+                    "value": "#111111",
+                    "edited": false
+                },
+                "widget-backgroundColor": {
+                    "value": "#b91c1c",
+                    "edited": false
+                },
+                "widget-borderColor": {
+                    "value": "#ffffff",
+                    "edited": false
+                },
+                "base-font": {
+                    "value": "-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Oxygen-Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif"
+                }
+            },
+            "angularTheme": {
+                "primary": "indigo",
+                "accents": "blue",
+                "warn": "red",
+                "background": "grey",
+                "palette": "light"
+            }
+        },
+        "site": {
+            "name": "CardioIA Conectada",
+            "hideToolbar": "false",
+            "allowSwipe": "false",
+            "lockMenu": "false",
+            "allowTempTheme": "true",
+            "dateFormat": "DD/MM/YYYY",
+            "sizes": {
+                "sx": 48,
+                "sy": 48,
+                "gx": 6,
+                "gy": 6,
+                "cx": 6,
+                "cy": 6,
+                "px": 0,
+                "py": 0
+            }
+        }
+    },
+    {
+        "id": "ui_tab_cardioia",
+        "type": "ui_tab",
+        "name": "CardioIA · Pulseira 01",
+        "icon": "favorite",
+        "order": 1,
+        "disabled": false,
+        "hidden": false
+    },
+    {
+        "id": "grp_painel",
+        "type": "ui_group",
+        "name": "Paciente agora",
+        "tab": "ui_tab_cardioia",
+        "order": 1,
+        "disp": true,
+        "width": "12",
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "grp_sinais",
+        "type": "ui_group",
+        "name": "Sinais vitais",
+        "tab": "ui_tab_cardioia",
+        "order": 2,
+        "disp": true,
+        "width": "12",
+        "collapse": false,
+        "className": ""
+    }
+]
