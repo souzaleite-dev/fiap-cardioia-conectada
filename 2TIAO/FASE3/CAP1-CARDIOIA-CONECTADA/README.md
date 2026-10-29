@@ -29,7 +29,7 @@ Grupo 20
 
 ## 🔗 Links da entrega
 
-- **Projeto no Wokwi:** WOKWI_LINK
+- **Projeto no Wokwi:** https://wokwi.com/projects/479222715901190145
 - **Relatório da Parte 1** (Edge Computing, resiliência offline): [PDF](docs/relatorio-parte1.pdf) · [Markdown](docs/relatorio-parte1.md)
 - **Relatório da Parte 2** (MQTT e dashboard no Node-RED): [PDF](docs/relatorio-parte2.pdf) · [Markdown](docs/relatorio-parte2.md)
 - **Código do ESP32, comentado:** [`src/esp32/sketch.ino`](src/esp32/sketch.ino), com [`diagram.json`](src/esp32/diagram.json) e [`libraries.txt`](src/esp32/libraries.txt)
@@ -79,6 +79,7 @@ Na execução de 29/10/2026, a pulseira guardou 18 leituras offline (4 normais e
 - **Tópicos:** `fiap/cardioia/g20/pulseira-01/telemetria` (uma leitura por mensagem, em JSON) e `fiap/cardioia/g20/pulseira-01/status` (retido, com Last Will `{"online":false}`).
 - **Node-RED:** assina `fiap/cardioia/g20/+/telemetria`, aplica os limites, separa as leituras ao vivo das atrasadas e alimenta o dashboard. As leituras atrasadas entram nos gráficos no horário em que foram medidas, sem acender o alerta ao vivo.
 - **Dashboard:** gráfico de BPM e de temperatura (15 min), gauges de temperatura e de BPM, LED virtual de alerta com o motivo, status da conexão e resumo do buffer sincronizado.
+- **Segurança:** o broker público não tem autenticação nem TLS; qualquer pessoa que conheça o tópico pode ler ou publicar nele. Ele serve só porque os dados são simulados e o projeto precisa rodar sem credenciais. A seção 7 do [relatório da Parte 2](docs/relatorio-parte2.md) descreve a configuração para produção: broker privado, TLS na porta 8883, credencial por pulseira e regras de acesso por tópico.
 
 ![Dashboard com alerta de febre e o buffer offline sincronizado](assets/prints/10-dashboard-alerta-e-buffer.png)
 
