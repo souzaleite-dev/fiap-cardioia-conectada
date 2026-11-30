@@ -7,15 +7,17 @@
 <br>
 
 # 🎓 Graduação ON em Inteligência Artificial
-## 📚 Grupo 20 · CardioIA Conectada (Fase 3, Capítulo 1)
+## 📚 CardioIA · Fases 3 e 4
 
 ---
 
 ## 👩🏻‍💻 Sobre este Repositório
 
-Este repositório reúne a entrega do **Grupo 20** na atividade **CardioIA Conectada: IoT e Visualização de Dados para a Saúde Digital** (2TIAO, Fase 3), organizada conforme o modelo oficial da coordenação.
+Este repositório reúne as entregas CardioIA da graduação em IA (2TIAO): a simulação de monitoramento da Fase 3 e o protótipo educacional de visão computacional da Fase 4.
 
-➡️ **Entrega principal:** [`2TIAO/FASE3/CAP1-CARDIOIA-CONECTADA/README.md`](2TIAO/FASE3/CAP1-CARDIOIA-CONECTADA/README.md)
+➡️ **Fase 4 · Grupo 54:** [Visão Computacional na Clínica](2TIAO/FASE4/CAP1-VISAO-COMPUTACIONAL/README.md) — notebook executado, métricas e relatório.
+
+➡️ **Fase 3 · Grupo 20:** [CardioIA Conectada](2TIAO/FASE3/CAP1-CARDIOIA-CONECTADA/README.md).
 
 Uma pulseira cardíaca simulada no Wokwi com ESP32 lê temperatura, umidade e batimentos, guarda as leituras localmente quando fica sem conexão e sincroniza tudo pelo MQTT (HiveMQ) quando a conexão volta. Um dashboard no Node-RED mostra os sinais vitais em tempo real, com alertas automáticos de febre, taquicardia e bradicardia.
 
@@ -32,6 +34,7 @@ Uma pulseira cardíaca simulada no Wokwi com ESP32 lê temperatura, umidade e ba
 │
 ├── 📂 assets                         logo da FIAP
 ├── 📂 2TIAO
+│   ├── 📂 FASE4/CAP1-VISAO-COMPUTACIONAL   notebook, relatório e resultados
 │   └── 📂 FASE3
 │       └── 📂 CAP1-CARDIOIA-CONECTADA
 │           ├── README.md             descrição, links, arquitetura e como executar
